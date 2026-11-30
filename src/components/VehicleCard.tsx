@@ -14,11 +14,17 @@ import {
 
 interface VehicleCardProps {
   vehicle: Vehicle;
+  onPress: (vehicle: Vehicle) => void;
   onEdit: (vehicle: Vehicle) => void;
   onDelete: (vehicle: Vehicle) => void;
 }
 
-export function VehicleCard({ vehicle, onEdit, onDelete }: VehicleCardProps) {
+export function VehicleCard({
+  vehicle,
+  onPress,
+  onEdit,
+  onDelete,
+}: VehicleCardProps) {
   const countdown = getRevisionCountdown(vehicle.revisionDate);
   const theme = URGENCY_THEME[countdown.urgency];
   const triggerDate = getNotificationTriggerDate(vehicle.revisionDate);
@@ -55,12 +61,24 @@ export function VehicleCard({ vehicle, onEdit, onDelete }: VehicleCardProps) {
       <View style={[styles.accentBar, { backgroundColor: theme.accent }]} />
 
       <View style={styles.content}>
+        <Pressable
+          onPress={() => onPress(vehicle)}
+          style={({ pressed }) => [styles.cardBodyPressable, pressed && styles.pressed]}
+          accessibilityLabel={`Apri scheda ${vehicle.nickname}`}
+        >
         {/* Header: Nickname + Plate + Urgency Badge */}
         <View style={styles.headerRow}>
           <View style={styles.titleBlock}>
-            <Text style={styles.nickname} numberOfLines={1}>
-              {vehicle.nickname}
-            </Text>
+            <View style={styles.nicknameRow}>
+              <Text style={styles.nickname} numberOfLines={1}>
+                {vehicle.nickname}
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color={COLORS.textMuted}
+              />
+            </View>
             <View style={styles.platePill}>
               <View style={styles.plateStripe}>
                 <Text style={styles.plateCountry}>I</Text>
@@ -181,6 +199,7 @@ export function VehicleCard({ vehicle, onEdit, onDelete }: VehicleCardProps) {
             </Text>
           </Text>
         </View>
+        </Pressable>
 
         {/* Actions */}
         <View style={styles.actionsRow}>
@@ -234,6 +253,14 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 14,
     gap: 10,
+  },
+  cardBodyPressable: {
+    gap: 10,
+  },
+  nicknameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   headerRow: {
     flexDirection: 'row',

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { DashboardSummary } from './src/components/DashboardSummary';
 import { VehicleCard } from './src/components/VehicleCard';
+import { VehicleDetailModal } from './src/components/VehicleDetailModal';
 import {
   VehicleFormModal,
   VehicleFormValues,
@@ -42,6 +43,7 @@ function FleetManagerScreen() {
   const [activeFilter, setActiveFilter] = useState<FilterType>('all');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
+  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -336,6 +338,7 @@ function FleetManagerScreen() {
             renderItem={({ item }) => (
               <VehicleCard
                 vehicle={item}
+                onPress={setSelectedVehicle}
                 onEdit={handleOpenEdit}
                 onDelete={handleDeleteVehicle}
               />
@@ -383,6 +386,13 @@ function FleetManagerScreen() {
           />
         )}
       </View>
+
+      <VehicleDetailModal
+        vehicle={selectedVehicle}
+        onClose={() => setSelectedVehicle(null)}
+        onEdit={handleOpenEdit}
+        onDelete={handleDeleteVehicle}
+      />
 
       <VehicleFormModal
         visible={modalVisible}
