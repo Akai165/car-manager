@@ -51,10 +51,23 @@ export function VehicleCard({
     ? formatItalianShortDate(vehicle.lastServiceDate)
     : null;
 
-  const currentKmText =
+  const formattedCurrentKm =
     vehicle.currentKm !== undefined ? formatKm(vehicle.currentKm) : null;
 
+  const currentKmText = formattedCurrentKm
+    ? vehicle.currentKmDate
+      ? `${formattedCurrentKm} (${formatItalianShortDate(vehicle.currentKmDate)})`
+      : formattedCurrentKm
+    : vehicle.currentKmDate
+    ? formatItalianShortDate(vehicle.currentKmDate)
+    : null;
+
   const tireLabel = vehicle.tireType ? TIRE_TYPE_LABELS[vehicle.tireType] : null;
+  const insuranceText = vehicle.insuranceExpiryDate
+    ? formatItalianShortDate(vehicle.insuranceExpiryDate)
+    : null;
+  const trimmedRentalAgency = vehicle.rentalAgency?.trim() || null;
+  const trimmedNotes = vehicle.notes?.trim() || null;
 
   return (
     <View style={styles.card}>
@@ -185,6 +198,39 @@ export function VehicleCard({
           </View>
         </View>
 
+        {/* Assicurazione & Noleggio Row */}
+        <View style={styles.detailsGrid}>
+          <View style={styles.detailChip}>
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={14}
+              color={insuranceText ? COLORS.primary : COLORS.textMuted}
+            />
+            <Text style={styles.metaText} numberOfLines={1}>
+              Assic.:{' '}
+              <Text style={insuranceText ? styles.metaBold : styles.metaMuted}>
+                {insuranceText ?? '—'}
+              </Text>
+            </Text>
+          </View>
+
+          <View style={styles.detailChip}>
+            <Ionicons
+              name="business-outline"
+              size={14}
+              color={trimmedRentalAgency ? COLORS.primary : COLORS.textMuted}
+            />
+            <Text style={styles.metaText} numberOfLines={1}>
+              Noleggio:{' '}
+              <Text
+                style={trimmedRentalAgency ? styles.metaBold : styles.metaMuted}
+              >
+                {trimmedRentalAgency ?? '—'}
+              </Text>
+            </Text>
+          </View>
+        </View>
+
         {/* Tagliando Row */}
         <View style={styles.serviceRow}>
           <Ionicons
@@ -199,6 +245,22 @@ export function VehicleCard({
             </Text>
           </Text>
         </View>
+
+        {/* Note aggiuntive */}
+        {trimmedNotes && (
+          <View style={styles.notesRow}>
+            <Ionicons
+              name="document-text-outline"
+              size={14}
+              color={COLORS.primary}
+              style={styles.notesIcon}
+            />
+            <Text style={styles.notesText} numberOfLines={2}>
+              <Text style={styles.notesLabel}>Note: </Text>
+              {trimmedNotes}
+            </Text>
+          </View>
+        )}
         </Pressable>
 
         {/* Actions */}
@@ -367,6 +429,7 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 12,
     color: COLORS.textSecondary,
+    flexShrink: 1,
   },
   metaBold: {
     fontWeight: '700',
@@ -398,6 +461,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
+  },
+  notesRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  notesIcon: {
+    marginTop: 2,
+  },
+  notesText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.text,
+  },
+  notesLabel: {
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   actionsRow: {
     flexDirection: 'row',

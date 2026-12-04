@@ -1,6 +1,6 @@
-# Revisione Flotta — Car Manager
+# Papo Manager
 
-Applicazione cross-platform (**Web**, **iOS** e **Android**) sviluppata con **Expo (React Native + TypeScript)** per la gestione delle scadenze e della manutenzione di auto e furgoni aziendali.
+Applicazione cross-platform (**Web**, **iOS** e **Android**) sviluppata con **Expo (React Native + TypeScript)** per la gestione delle scadenze e della manutenzione di auto e furgoni.
 
 ## Funzionalità principali
 

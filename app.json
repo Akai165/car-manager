@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "Revisione Flotta",
+    "name": "Papo Manager",
     "slug": "car-revisioned",
+    "scheme": "car-revisioned",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,7 +11,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.flavio.carrevisioned",
       "infoPlist": {
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -25,7 +28,14 @@
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "bundler": "metro"
+      "bundler": "metro",
+      "output": "single",
+      "name": "Papo Manager",
+      "shortName": "Papo Manager",
+      "description": "Gestione scadenze revisioni, tagliandi e manutenzione veicoli",
+      "themeColor": "#1E40AF",
+      "backgroundColor": "#F4F6FA",
+      "display": "standalone"
     },
     "plugins": [
       [
@@ -34,7 +44,14 @@
           "icon": "./assets/icon.png",
           "color": "#1E40AF"
         }
-      ]
-    ]
+      ],
+      "expo-web-browser"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "4d8f771f-a5e7-4552-9c52-360013abb77c"
+      }
+    },
+    "owner": "flaws"
   }
 }

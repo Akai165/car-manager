@@ -20,10 +20,14 @@ export interface Vehicle {
   plate: string;
   nickname: string;
   revisionDate: string; // ISO YYYY-MM-DD
+  insuranceExpiryDate?: string; // ISO YYYY-MM-DD
+  rentalAgency?: string;
   currentKm?: number;
+  currentKmDate?: string; // ISO YYYY-MM-DD
   tireType?: TireType;
   lastServiceKm?: number;
   lastServiceDate?: string; // ISO YYYY-MM-DD
+  notes?: string;
   notificationId?: string;
   createdAt: string;
   updatedAt: string;

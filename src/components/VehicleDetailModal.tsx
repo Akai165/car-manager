@@ -73,10 +73,22 @@ export function VehicleDetailModal({
       ? 'Mese di scadenza in corso'
       : `${formatItalianShortDate(toIsoDate(triggerDate))} alle 09:00`;
 
-  const currentKmText =
+  const currentKmNumberText =
     vehicle.currentKm !== undefined ? formatKm(vehicle.currentKm) : null;
+  const currentKmText = currentKmNumberText
+    ? vehicle.currentKmDate
+      ? `${currentKmNumberText} — ${formatItalianShortDate(vehicle.currentKmDate)}`
+      : currentKmNumberText
+    : vehicle.currentKmDate
+    ? `Lettura del ${formatItalianShortDate(vehicle.currentKmDate)}`
+    : null;
 
   const tireText = vehicle.tireType ? TIRE_TYPE_LABELS[vehicle.tireType] : null;
+  const insuranceExpiryText = vehicle.insuranceExpiryDate
+    ? formatItalianDate(vehicle.insuranceExpiryDate)
+    : null;
+  const trimmedRentalAgency = vehicle.rentalAgency?.trim() || null;
+  const trimmedNotes = vehicle.notes?.trim() || null;
 
   const serviceKmText =
     vehicle.lastServiceKm !== undefined ? formatKm(vehicle.lastServiceKm) : null;
@@ -180,6 +192,18 @@ export function VehicleDetailModal({
                 }
               />
               <DetailRow
+                icon="shield-checkmark-outline"
+                label="Scadenza Assicurazione"
+                value={insuranceExpiryText ?? 'Non registrata'}
+                muted={!insuranceExpiryText}
+              />
+              <DetailRow
+                icon="business-outline"
+                label="Agenzia Noleggio"
+                value={trimmedRentalAgency ?? 'Non specificata'}
+                muted={!trimmedRentalAgency}
+              />
+              <DetailRow
                 icon="speedometer-outline"
                 label="Chilometri Attuali"
                 value={currentKmText ?? 'Non registrati'}
@@ -197,6 +221,40 @@ export function VehicleDetailModal({
                 value={serviceSummary ?? 'Non registrato'}
                 muted={!serviceSummary}
               />
+            </View>
+
+            {/* Note Aggiuntive Card */}
+            <View
+              style={[
+                styles.notesCard,
+                trimmedNotes ? styles.notesCardFilled : styles.notesCardEmpty,
+              ]}
+            >
+              <View style={styles.notesCardHeader}>
+                <View
+                  style={[
+                    styles.notesIconBadge,
+                    trimmedNotes
+                      ? styles.notesIconBadgeFilled
+                      : styles.notesIconBadgeEmpty,
+                  ]}
+                >
+                  <Ionicons
+                    name="document-text-outline"
+                    size={18}
+                    color={trimmedNotes ? COLORS.primary : COLORS.textMuted}
+                  />
+                </View>
+                <Text style={styles.notesCardTitle}>Note Aggiuntive</Text>
+              </View>
+
+              <Text
+                style={
+                  trimmedNotes ? styles.notesCardBody : styles.notesCardPlaceholder
+                }
+              >
+                {trimmedNotes ?? 'Nessuna nota aggiuntiva registrata.'}
+              </Text>
             </View>
           </ScrollView>
 
@@ -407,6 +465,59 @@ const styles = StyleSheet.create({
   detailValueMuted: {
     fontSize: 16,
     fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  notesCard: {
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 16,
+    gap: 10,
+  },
+  notesCardFilled: {
+    backgroundColor: '#F8FAFF',
+    borderColor: '#BFDBFE',
+  },
+  notesCardEmpty: {
+    backgroundColor: COLORS.bg,
+    borderColor: COLORS.border,
+  },
+  notesCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  notesIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  notesIconBadgeFilled: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  notesIconBadgeEmpty: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+  },
+  notesCardTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  notesCardBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: COLORS.text,
+  },
+  notesCardPlaceholder: {
+    fontSize: 14,
+    fontStyle: 'italic',
     color: COLORS.textMuted,
   },
   footer: {

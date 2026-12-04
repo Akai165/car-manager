@@ -15,22 +15,26 @@ const ANDROID_CHANNEL_ID = 'revisioni-flotta';
 export async function configureNotifications(): Promise<void> {
   if (Platform.OS === 'web') return;
 
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
-
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-      name: 'Scadenze Revisioni',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#1E40AF',
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
     });
+
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+        name: 'Scadenze Revisioni',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#1E40AF',
+      });
+    }
+  } catch (err) {
+    console.warn('configureNotifications failed:', err);
   }
 }
 
@@ -41,17 +45,22 @@ export async function configureNotifications(): Promise<void> {
 export async function requestNotificationPermissions(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
-  const existing = await Notifications.getPermissionsAsync();
-  if (existing.granted) return true;
+  try {
+    const existing = await Notifications.getPermissionsAsync();
+    if (existing.granted) return true;
 
-  const requested = await Notifications.requestPermissionsAsync({
-    ios: {
-      allowAlert: true,
-      allowBadge: true,
-      allowSound: true,
-    },
-  });
-  return requested.granted;
+    const requested = await Notifications.requestPermissionsAsync({
+      ios: {
+        allowAlert: true,
+        allowBadge: true,
+        allowSound: true,
+      },
+    });
+    return requested.granted;
+  } catch (err) {
+    console.warn('requestNotificationPermissions failed:', err);
+    return false;
+  }
 }
 
 /**
@@ -59,8 +68,12 @@ export async function requestNotificationPermissions(): Promise<boolean> {
  */
 export async function hasNotificationPermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
-  const settings = await Notifications.getPermissionsAsync();
-  return settings.granted;
+  try {
+    const settings = await Notifications.getPermissionsAsync();
+    return settings.granted;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -115,21 +128,26 @@ export async function scheduleVehicleNotification(
       ? `${vehicle.nickname} (${vehicle.plate})`
       : vehicle.plate;
 
-  const id = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'Revisione in scadenza questo mese',
-      body: `Il veicolo ${displayName} ha la revisione in scadenza il ${formatItalianShortDate(vehicle.revisionDate)}.`,
-      sound: true,
-      data: { vehicleId: vehicle.id, plate: vehicle.plate },
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: effectiveTrigger,
-      ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
-    },
-  });
+  try {
+    const id = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Revisione in scadenza questo mese',
+        body: `Il veicolo ${displayName} ha la revisione in scadenza il ${formatItalianShortDate(vehicle.revisionDate)}.`,
+        sound: true,
+        data: { vehicleId: vehicle.id, plate: vehicle.plate },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: effectiveTrigger,
+        ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
+      },
+    });
 
-  return id;
+    return id;
+  } catch (err) {
+    console.warn('scheduleVehicleNotification failed:', err);
+    return undefined;
+  }
 }
 
 /**
@@ -138,21 +156,26 @@ export async function scheduleVehicleNotification(
 export async function sendTestNotification(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
-  const granted = await requestNotificationPermissions();
-  if (!granted) return false;
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) return false;
 
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'Test Notifica — Revisione Flotta',
-      body: 'Le notifiche di scadenza revisione funzionano correttamente su questo dispositivo.',
-      sound: true,
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date: new Date(Date.now() + 2000),
-      ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
-    },
-  });
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Test Notifica — Papo Manager',
+        body: 'Le notifiche di scadenza revisione funzionano correttamente su questo dispositivo.',
+        sound: true,
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(Date.now() + 2000),
+        ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
+      },
+    });
 
-  return true;
+    return true;
+  } catch (err) {
+    console.warn('sendTestNotification failed:', err);
+    return false;
+  }
 }

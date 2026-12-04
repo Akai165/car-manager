@@ -28,10 +28,14 @@ export interface VehicleFormValues {
   plate: string;
   nickname: string;
   revisionDate: string; // ISO YYYY-MM-DD
+  insuranceExpiryDate?: string; // ISO YYYY-MM-DD
+  rentalAgency?: string;
   currentKm?: number;
+  currentKmDate?: string; // ISO YYYY-MM-DD
   tireType?: TireType;
   lastServiceKm?: number;
   lastServiceDate?: string; // ISO YYYY-MM-DD
+  notes?: string;
 }
 
 const TIRE_OPTIONS: Array<{ value: TireType | undefined; label: string }> = [
@@ -58,15 +62,19 @@ export function VehicleFormModal({
   const [plate, setPlate] = useState('');
   const [nickname, setNickname] = useState('');
   const [dateInput, setDateInput] = useState('');
+  const [insuranceDateInput, setInsuranceDateInput] = useState('');
+  const [rentalAgency, setRentalAgency] = useState('');
   const [currentKmInput, setCurrentKmInput] = useState('');
+  const [currentKmDateInput, setCurrentKmDateInput] = useState('');
   const [tireType, setTireType] = useState<TireType | undefined>(undefined);
   const [tireDropdownOpen, setTireDropdownOpen] = useState(false);
   const [serviceKmInput, setServiceKmInput] = useState('');
   const [serviceDateInput, setServiceDateInput] = useState('');
+  const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [pickerTarget, setPickerTarget] = useState<'revision' | 'service' | null>(
-    null
-  );
+  const [pickerTarget, setPickerTarget] = useState<
+    'revision' | 'service' | 'insurance' | 'km' | null
+  >(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -79,9 +87,20 @@ export function VehicleFormModal({
           : initialVehicle.nickname
       );
       setDateInput(formatItalianShortDate(initialVehicle.revisionDate));
+      setInsuranceDateInput(
+        initialVehicle.insuranceExpiryDate
+          ? formatItalianShortDate(initialVehicle.insuranceExpiryDate)
+          : ''
+      );
+      setRentalAgency(initialVehicle.rentalAgency ?? '');
       setCurrentKmInput(
         initialVehicle.currentKm !== undefined
           ? String(initialVehicle.currentKm)
+          : ''
+      );
+      setCurrentKmDateInput(
+        initialVehicle.currentKmDate
+          ? formatItalianShortDate(initialVehicle.currentKmDate)
           : ''
       );
       setTireType(initialVehicle.tireType);
@@ -95,20 +114,27 @@ export function VehicleFormModal({
           ? formatItalianShortDate(initialVehicle.lastServiceDate)
           : ''
       );
+      setNotes(initialVehicle.notes ?? '');
     } else {
       setPlate('');
       setNickname('');
       setDateInput('');
+      setInsuranceDateInput('');
+      setRentalAgency('');
       setCurrentKmInput('');
+      setCurrentKmDateInput('');
       setTireType(undefined);
       setServiceKmInput('');
       setServiceDateInput('');
+      setNotes('');
     }
     setTireDropdownOpen(false);
     setError(null);
   }, [visible, initialVehicle]);
 
   const parsedIso = parseItalianDateInput(dateInput);
+  const parsedInsuranceIso = parseItalianDateInput(insuranceDateInput);
+  const parsedKmDateIso = parseItalianDateInput(currentKmDateInput);
   const parsedServiceIso = parseItalianDateInput(serviceDateInput);
   const previewCountdown = parsedIso ? getRevisionCountdown(parsedIso) : null;
   const previewTrigger = parsedIso ? getNotificationTriggerDate(parsedIso) : null;
@@ -147,6 +173,18 @@ export function VehicleFormModal({
       ? Number(cleanCurrentKmDigits)
       : undefined;
 
+    let isoKmDate: string | undefined;
+    if (currentKmDateInput.trim().length > 0) {
+      const parsed = parseItalianDateInput(currentKmDateInput);
+      if (!parsed) {
+        setError(
+          'Data lettura chilometri non valida (usa GG/MM/AAAA oppure lascia vuoto).'
+        );
+        return;
+      }
+      isoKmDate = parsed;
+    }
+
     const cleanKmDigits = serviceKmInput.replace(/\D/g, '');
     const parsedServiceKm = cleanKmDigits ? Number(cleanKmDigits) : undefined;
 
@@ -162,16 +200,34 @@ export function VehicleFormModal({
       isoServiceDate = parsed;
     }
 
+    let isoInsuranceDate: string | undefined;
+    if (insuranceDateInput.trim().length > 0) {
+      const parsed = parseItalianDateInput(insuranceDateInput);
+      if (!parsed) {
+        setError(
+          'Data scadenza assicurazione non valida (usa GG/MM/AAAA oppure lascia vuoto).'
+        );
+        return;
+      }
+      isoInsuranceDate = parsed;
+    }
+
     const cleanNickname = nickname.trim() || cleanPlate;
+    const cleanRentalAgency = rentalAgency.trim() || undefined;
+    const cleanNotes = notes.trim() || undefined;
 
     onSubmit({
       plate: cleanPlate,
       nickname: cleanNickname,
       revisionDate: isoDate,
+      insuranceExpiryDate: isoInsuranceDate,
+      rentalAgency: cleanRentalAgency,
       currentKm: parsedCurrentKm,
+      currentKmDate: isoKmDate,
       tireType,
       lastServiceKm: parsedServiceKm,
       lastServiceDate: isoServiceDate,
+      notes: cleanNotes,
     });
   };
 
@@ -316,6 +372,54 @@ export function VehicleFormModal({
               </View>
             )}
 
+            {/* Assicurazione e Noleggio (opzionali) */}
+            <View style={styles.sectionDivider} />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>
+                Scadenza assicurazione (GG/MM/AAAA, opzionale)
+              </Text>
+              <View style={styles.dateInputRow}>
+                <TextInput
+                  value={insuranceDateInput}
+                  onChangeText={(text) => {
+                    setInsuranceDateInput(maskItalianDateInput(text));
+                    setError(null);
+                  }}
+                  placeholder="Es. 30/06/2027"
+                  placeholderTextColor={COLORS.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  style={[styles.input, styles.dateTextInput]}
+                />
+                <Pressable
+                  onPress={() => setPickerTarget('insurance')}
+                  style={styles.calendarBtn}
+                  accessibilityLabel="Apri selettore data scadenza assicurazione"
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={20}
+                    color={COLORS.primary}
+                  />
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Agenzia di noleggio (opzionale)</Text>
+              <TextInput
+                value={rentalAgency}
+                onChangeText={(text) => {
+                  setRentalAgency(text);
+                  setError(null);
+                }}
+                placeholder="Es. Arval, Leasys, Alphabet..."
+                placeholderTextColor={COLORS.textMuted}
+                maxLength={80}
+                style={styles.input}
+              />
+            </View>
+
             {/* Chilometri e Gomme (opzionali) */}
             <View style={styles.sectionDivider} />
             <View style={styles.fieldGroup}>
@@ -334,6 +438,50 @@ export function VehicleFormModal({
                 maxLength={7}
                 style={styles.input}
               />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>
+                Data lettura chilometri (opzionale)
+              </Text>
+              <View style={styles.dateInputRow}>
+                <TextInput
+                  value={currentKmDateInput}
+                  onChangeText={(text) => {
+                    setCurrentKmDateInput(maskItalianDateInput(text));
+                    setError(null);
+                  }}
+                  placeholder="Es. 01/12/2026"
+                  placeholderTextColor={COLORS.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  style={[styles.input, styles.dateTextInput]}
+                />
+                <Pressable
+                  onPress={() => setPickerTarget('km')}
+                  style={styles.calendarBtn}
+                  accessibilityLabel="Apri selettore data lettura chilometri"
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={20}
+                    color={COLORS.primary}
+                  />
+                </Pressable>
+              </View>
+              <View style={styles.quickChipsRow}>
+                <Pressable
+                  onPress={() => {
+                    setCurrentKmDateInput(
+                      formatItalianShortDate(toIsoDate(new Date()))
+                    );
+                    setError(null);
+                  }}
+                  style={styles.chip}
+                >
+                  <Text style={styles.chipText}>Oggi</Text>
+                </Pressable>
+              </View>
             </View>
 
             <View style={styles.fieldGroup}>
@@ -446,6 +594,26 @@ export function VehicleFormModal({
               </View>
             </View>
 
+            {/* Note aggiuntive (opzionale) */}
+            <View style={styles.sectionDivider} />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Note aggiuntive (opzionale)</Text>
+              <TextInput
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Es. Da sostituire spazzole, graffio fiancata destra..."
+                placeholderTextColor={COLORS.textMuted}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                maxLength={500}
+                style={[styles.input, styles.notesInput]}
+              />
+              <Text style={styles.helperText}>
+                Puoi annotare lavori da fare, difetti o promemoria ({notes.length}/500).
+              </Text>
+            </View>
+
             {error && (
               <View style={styles.errorBox}>
                 <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
@@ -470,11 +638,23 @@ export function VehicleFormModal({
 
       <DatePickerModal
         visible={pickerTarget !== null}
-        selectedIso={pickerTarget === 'service' ? parsedServiceIso : parsedIso}
+        selectedIso={
+          pickerTarget === 'service'
+            ? parsedServiceIso
+            : pickerTarget === 'insurance'
+            ? parsedInsuranceIso
+            : pickerTarget === 'km'
+            ? parsedKmDateIso
+            : parsedIso
+        }
         onSelect={(iso) => {
           const formatted = formatItalianShortDate(iso);
           if (pickerTarget === 'service') {
             setServiceDateInput(formatted);
+          } else if (pickerTarget === 'insurance') {
+            setInsuranceDateInput(formatted);
+          } else if (pickerTarget === 'km') {
+            setCurrentKmDateInput(formatted);
           } else {
             setDateInput(formatted);
           }
@@ -547,6 +727,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1.2,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  notesInput: {
+    minHeight: 92,
+    paddingTop: 11,
+    lineHeight: 20,
   },
   dateInputRow: {
     flexDirection: 'row',

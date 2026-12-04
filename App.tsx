@@ -13,7 +13,10 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { AuthScreen } from './src/components/AuthScreen';
 import { DashboardSummary } from './src/components/DashboardSummary';
+import { FleetSettingsModal } from './src/components/FleetSettingsModal';
 import { VehicleCard } from './src/components/VehicleCard';
 import { VehicleDetailModal } from './src/components/VehicleDetailModal';
 import {
@@ -21,6 +24,14 @@ import {
   VehicleFormValues,
 } from './src/components/VehicleFormModal';
 import { COLORS } from './src/constants/theme';
+import { signOutUser } from './src/services/authService';
+import { getFirebaseServices, isFirebaseConfigured } from './src/services/firebase';
+import {
+  deleteUserVehicle,
+  migrateLocalVehiclesToUser,
+  subscribeToUserVehicles,
+  upsertUserVehicle,
+} from './src/services/fleetService';
 import {
   cancelVehicleNotification,
   configureNotifications,
@@ -36,38 +47,22 @@ import {
 import { FilterType, Vehicle } from './src/types/vehicle';
 import { getRevisionCountdown } from './src/utils/dateUtils';
 
-function FleetManagerScreen() {
+interface FleetManagerScreenProps {
+  user: User | null;
+  onSignOut?: () => Promise<void>;
+}
+
+function FleetManagerScreen({ user, onSignOut }: FleetManagerScreenProps) {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterType>('all');
   const [modalVisible, setModalVisible] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    async function init() {
-      await configureNotifications();
-      const granted = await requestNotificationPermissions();
-      const stored = await loadVehicles();
-      if (!mounted) return;
-      setNotificationsEnabled(granted);
-      setVehicles(stored);
-      setLoading(false);
-    }
-    init();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const persistAndSet = useCallback(async (next: Vehicle[]) => {
-    setVehicles(next);
-    await saveVehicles(next);
-  }, []);
 
   const showToast = useCallback((msg: string) => {
     setStatusMessage(msg);
@@ -75,6 +70,80 @@ function FleetManagerScreen() {
       setStatusMessage((prev) => (prev === msg ? null : prev));
     }, 3500);
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    let unsubscribeCloud: (() => void) | undefined;
+
+    async function init() {
+      if (user) {
+        try {
+          const local = await loadVehicles();
+          if (local.length > 0) {
+            const uploaded = await migrateLocalVehiclesToUser(user.uid, local);
+            await saveVehicles([]);
+            if (mounted && uploaded > 0) {
+              showToast(`${uploaded} veicoli locali sincronizzati nel cloud`);
+            }
+          }
+        } catch {
+          // Ignore migration failure; real-time listener will still load cloud data
+        }
+
+        unsubscribeCloud = subscribeToUserVehicles(
+          user.uid,
+          (cloudVehicles) => {
+            if (!mounted) return;
+            setVehicles(cloudVehicles);
+            setLoading(false);
+          },
+          () => {
+            if (!mounted) return;
+            setLoading(false);
+            showToast('Errore di sincronizzazione con il cloud');
+          }
+        );
+      } else {
+        try {
+          const stored = await loadVehicles();
+          if (!mounted) return;
+          setVehicles(stored);
+        } finally {
+          if (mounted) {
+            setLoading(false);
+          }
+        }
+      }
+
+      // Configure notifications without blocking the vehicle list UI
+      try {
+        await configureNotifications();
+        const granted = await requestNotificationPermissions();
+        if (mounted) {
+          setNotificationsEnabled(granted);
+        }
+      } catch {
+        if (mounted) {
+          setNotificationsEnabled(false);
+        }
+      }
+    }
+    void init();
+    return () => {
+      mounted = false;
+      if (unsubscribeCloud) unsubscribeCloud();
+    };
+  }, [user, showToast]);
+
+  const persistAndSet = useCallback(
+    async (next: Vehicle[]) => {
+      setVehicles(next);
+      if (!user) {
+        await saveVehicles(next);
+      }
+    },
+    [user]
+  );
 
   const handleOpenCreate = () => {
     setEditingVehicle(null);
@@ -95,16 +164,24 @@ function FleetManagerScreen() {
         plate: values.plate,
         nickname: values.nickname,
         revisionDate: values.revisionDate,
+        insuranceExpiryDate: values.insuranceExpiryDate,
+        rentalAgency: values.rentalAgency,
         currentKm: values.currentKm,
+        currentKmDate: values.currentKmDate,
         tireType: values.tireType,
         lastServiceKm: values.lastServiceKm,
         lastServiceDate: values.lastServiceDate,
+        notes: values.notes,
         updatedAt: nowIso,
       };
       const notificationId = await scheduleVehicleNotification(updatedBase);
       const updated: Vehicle = { ...updatedBase, notificationId };
-      const next = vehicles.map((v) => (v.id === updated.id ? updated : v));
-      await persistAndSet(next);
+      if (user) {
+        await upsertUserVehicle(user.uid, updated);
+      } else {
+        const next = vehicles.map((v) => (v.id === updated.id ? updated : v));
+        await persistAndSet(next);
+      }
       setModalVisible(false);
       showToast(`Veicolo ${updated.plate} aggiornato`);
     } else {
@@ -114,16 +191,24 @@ function FleetManagerScreen() {
         plate: values.plate,
         nickname: values.nickname,
         revisionDate: values.revisionDate,
+        insuranceExpiryDate: values.insuranceExpiryDate,
+        rentalAgency: values.rentalAgency,
         currentKm: values.currentKm,
+        currentKmDate: values.currentKmDate,
         tireType: values.tireType,
         lastServiceKm: values.lastServiceKm,
         lastServiceDate: values.lastServiceDate,
+        notes: values.notes,
         createdAt: nowIso,
         updatedAt: nowIso,
       };
       const notificationId = await scheduleVehicleNotification(createdBase);
       const created: Vehicle = { ...createdBase, notificationId };
-      await persistAndSet([created, ...vehicles]);
+      if (user) {
+        await upsertUserVehicle(user.uid, created);
+      } else {
+        await persistAndSet([created, ...vehicles]);
+      }
       setModalVisible(false);
       showToast(`Veicolo ${created.plate} aggiunto`);
     }
@@ -131,8 +216,12 @@ function FleetManagerScreen() {
 
   const performDelete = async (vehicle: Vehicle) => {
     await cancelVehicleNotification(vehicle.notificationId);
-    const next = vehicles.filter((v) => v.id !== vehicle.id);
-    await persistAndSet(next);
+    if (user) {
+      await deleteUserVehicle(user.uid, vehicle.id);
+    } else {
+      const next = vehicles.filter((v) => v.id !== vehicle.id);
+      await persistAndSet(next);
+    }
     showToast(`Veicolo ${vehicle.plate} eliminato`);
   };
 
@@ -164,7 +253,13 @@ function FleetManagerScreen() {
       const notificationId = await scheduleVehicleNotification(s);
       withNotifications.push({ ...s, notificationId });
     }
-    await persistAndSet(withNotifications);
+    if (user) {
+      for (const s of withNotifications) {
+        await upsertUserVehicle(user.uid, s);
+      }
+    } else {
+      await persistAndSet(withNotifications);
+    }
     showToast('Veicoli di esempio caricati');
   };
 
@@ -206,7 +301,9 @@ function FleetManagerScreen() {
         if (q) {
           const matchesQuery =
             v.plate.toLowerCase().includes(q) ||
-            v.nickname.toLowerCase().includes(q);
+            v.nickname.toLowerCase().includes(q) ||
+            (v.rentalAgency?.toLowerCase().includes(q) ?? false) ||
+            (v.notes?.toLowerCase().includes(q) ?? false);
           if (!matchesQuery) return false;
         }
         if (activeFilter === 'all') return true;
@@ -225,13 +322,32 @@ function FleetManagerScreen() {
         {/* Top Header */}
         <View style={styles.header}>
           <View style={styles.headerTitles}>
-            <Text style={styles.title}>Revisione Flotta</Text>
+            <Text style={styles.title}>Papo Manager</Text>
             <Text style={styles.subtitle}>
-              Scadenze macchine e furgoni aziendali
+              {user
+                ? 'Sincronizzazione cloud attiva'
+                : 'Scadenze macchine e furgoni'}
             </Text>
           </View>
 
           <View style={styles.headerActions}>
+            {user && (
+              <Pressable
+                onPress={() => setSettingsVisible(true)}
+                style={({ pressed }) => [
+                  styles.iconBtn,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityLabel="Account e cloud"
+              >
+                <Ionicons
+                  name="cloud-done-outline"
+                  size={20}
+                  color={COLORS.ok}
+                />
+              </Pressable>
+            )}
+
             <Pressable
               onPress={handleTestNotification}
               style={({ pressed }) => [
@@ -312,7 +428,7 @@ function FleetManagerScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Cerca per targa o nickname..."
+            placeholder="Cerca per targa, nickname o note..."
             placeholderTextColor={COLORS.textMuted}
             style={styles.searchInput}
             clearButtonMode="while-editing"
@@ -400,14 +516,80 @@ function FleetManagerScreen() {
         onClose={() => setModalVisible(false)}
         onSubmit={handleSaveVehicle}
       />
+
+      {user && onSignOut && (
+        <FleetSettingsModal
+          visible={settingsVisible}
+          userEmail={user.email ?? ''}
+          userName={user.displayName ?? undefined}
+          onClose={() => setSettingsVisible(false)}
+          onSignOut={onSignOut}
+        />
+      )}
     </SafeAreaView>
+  );
+}
+
+function AppContent() {
+  const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
+  const [user, setUser] = useState<User | null>(null);
+  const [useLocalMode, setUseLocalMode] = useState(false);
+
+  useEffect(() => {
+    const services = getFirebaseServices();
+    if (!services) {
+      setAuthReady(true);
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(services.auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  if (!authReady) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (useLocalMode) {
+    return <FleetManagerScreen user={null} />;
+  }
+
+  if (!user) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <AuthScreen
+          onUseLocalFallback={
+            !isFirebaseConfigured ? () => setUseLocalMode(true) : undefined
+          }
+        />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <FleetManagerScreen
+      user={user}
+      onSignOut={async () => {
+        await signOutUser();
+      }}
+    />
   );
 }
 
 export default function App() {
   return (
     <SafeAreaProvider>
-      <FleetManagerScreen />
+      <AppContent />
     </SafeAreaProvider>
   );
 }
